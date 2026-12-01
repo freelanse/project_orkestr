@@ -1,5 +1,5 @@
 === Кастомный хедер и футер ===
-Contributors: openai
+Contributors: khilinski.com
 Tags: header, footer, navigation, menu, customizer
 Requires at least: 6.0
 Requires PHP: 7.4
