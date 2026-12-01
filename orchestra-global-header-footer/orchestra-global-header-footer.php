@@ -3,7 +3,7 @@
  * Plugin Name: Кастомный хедер и футер
  * Description: Редактирование общей шапки и подвала сайта, использование меню WordPress и автоматическая интеграция в шаблон темы.
  * Version: 1.0.2
- * Author: OpenAI
+ * Author: khilinski.com
  * Text Domain: orchestra-global-header-footer
  * Requires at least: 6.0
  * Requires PHP: 7.4
