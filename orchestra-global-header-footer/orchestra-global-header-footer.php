@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Кастомный хедер и футер
  * Description: Редактирование общей шапки и подвала сайта, использование меню WordPress и автоматическая интеграция в шаблон темы.
- * Version: 1.0.2
+ * Version: 1.0.3
  * Author: khilinski.com
  * Text Domain: orchestra-global-header-footer
  * Requires at least: 6.0
@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Orchestra_Global_Header_Footer {
-    const VERSION = '1.0.2';
+    const VERSION = '1.0.3';
     const OPTION = 'orch_global_header_footer';
     const PAGE = 'orch-global-header-footer';
 
@@ -496,7 +496,8 @@ final class Orchestra_Global_Header_Footer {
         }
 
         $s = self::get_settings();
-        // Use fragments prepared before ob_start(); never start another buffer here.
+        // Fragments are prepared before the output buffer starts. Do not render
+        // them inside this callback: nested PHP output buffers can cause a fatal error.
         $header = self::$prepared_header;
         $footer = self::$prepared_footer;
         if (!$header || !$footer) {
@@ -506,15 +507,52 @@ final class Orchestra_Global_Header_Footer {
         $header_selector = trim($s['global']['header_selector']);
         $footer_selector = trim($s['global']['footer_selector']);
 
+        // First try to replace the actual theme / Elementor Theme Builder header.
         $new_html = self::replace_site_element($html, $header, 'header', $header_selector, 'header');
         if ($new_html !== $html) {
             $html = $new_html;
+        } elseif (!preg_match('/\bid\s*=\s*(["\'])orch-site-header\1/i', $html)) {
+            // Hello Elementor's Canvas layout deliberately omits the theme header.
+            // In that case there is no element to replace, so insert ours after <body>.
+            $html = self::insert_after_body_open($html, $header);
         }
+
+        // Then replace the actual theme / Elementor Theme Builder footer.
         $new_html = self::replace_site_element($html, $footer, 'footer', $footer_selector, 'footer');
         if ($new_html !== $html) {
             $html = $new_html;
+        } elseif (!preg_match('/\bid\s*=\s*(["\'])orch-site-footer\1/i', $html)) {
+            // Canvas and other stripped-down templates may omit the theme footer.
+            // Insert our footer immediately before </body> as a safe fallback.
+            $html = self::insert_before_body_close($html, $footer);
         }
+
         return $html;
+    }
+
+    /** Insert markup immediately after the opening body tag. */
+    private static function insert_after_body_open($html, $markup) {
+        if (stripos($html, 'id="orch-site-header"') !== false || stripos($html, "id='orch-site-header'") !== false) {
+            return $html;
+        }
+        if (!preg_match('/<body\b[^>]*>/i', $html, $match, PREG_OFFSET_CAPTURE)) {
+            return $html;
+        }
+        $body_tag = $match[0][0];
+        $position = $match[0][1] + strlen($body_tag);
+        return substr($html, 0, $position) . "\n" . $markup . "\n" . substr($html, $position);
+    }
+
+    /** Insert markup immediately before the closing body tag. */
+    private static function insert_before_body_close($html, $markup) {
+        if (stripos($html, 'id="orch-site-footer"') !== false || stripos($html, "id='orch-site-footer'") !== false) {
+            return $html;
+        }
+        $position = strripos($html, '</body>');
+        if ($position === false) {
+            return $html;
+        }
+        return substr($html, 0, $position) . "\n" . $markup . "\n" . substr($html, $position);
     }
 
     /**
