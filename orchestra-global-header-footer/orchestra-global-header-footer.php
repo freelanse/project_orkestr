@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Кастомный хедер и футер
  * Description: Редактирование общей шапки и подвала сайта, использование меню WordPress и автоматическая интеграция в шаблон темы.
- * Version: 1.0.3
+ * Version: 1.0.5
  * Author: khilinski.com
  * Text Domain: orchestra-global-header-footer
  * Requires at least: 6.0
@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Orchestra_Global_Header_Footer {
-    const VERSION = '1.0.4';
+    const VERSION = '1.0.5';
     const OPTION = 'orch_global_header_footer';
     const PAGE = 'orch-global-header-footer';
 
@@ -53,12 +53,6 @@ final class Orchestra_Global_Header_Footer {
                 'show_social' => 1,
                 'language_mode' => 'auto',
                 'language_shortcode' => '',
-                'language_1_code' => 'RU',
-                'language_1_url' => 'https://orchestra.by/',
-                'language_2_code' => 'BY',
-                'language_2_url' => 'https://orchestra.by/blr/',
-                // Manual route pairs are used when translated pages exist but are not linked by the language plugin.
-                'language_url_map' => "RU|BY|/solisty/|/blr/salisty/",
             ),
             'socials' => array(
                 'instagram' => array('url' => 'https://www.instagram.com/orchestra.by/'),
@@ -271,26 +265,7 @@ final class Orchestra_Global_Header_Footer {
                         <?php self::checkbox_field($s, 'header', 'show_social', 'Показывать ссылки на социальные сети'); ?>
                     </div>
                     <h3>Языковые версии</h3>
-                    <p class="description">Штатный переключатель активного языкового плагина подключается автоматически. Сейчас: <strong><?php echo esc_html(self::translation_provider_label()); ?></strong>.</p>
-                    <div class="orch-grid-2">
-                        <div class="orch-field">
-                            <label for="orch-header-language-mode">Источник переключателя</label>
-                            <select id="orch-header-language-mode" name="orch_hf[header][language_mode]">
-                                <option value="auto" <?php selected($s['header']['language_mode'], 'auto'); ?>>Автоматически определить плагин WordPress</option>
-                                <option value="shortcode" <?php selected($s['header']['language_mode'], 'shortcode'); ?>>Использовать шорткод плагина</option>
-                                <option value="links" <?php selected($s['header']['language_mode'], 'links'); ?>>Использовать две ссылки вручную</option>
-                            </select>
-                            <p class="description">Автоматически поддерживаются Polylang, WPML, TranslatePress, Weglot и GTranslate.</p>
-                        </div>
-                        <?php self::text_field($s, 'header', 'language_shortcode', 'Шорткод переключателя (если выбран режим шорткода)', 'text', 'Например: [language-switcher], [gtranslate] или [weglot_switcher].'); ?>
-                    </div>
-                    <div class="orch-grid-2 orch-language-fallback-fields">
-                        <?php self::text_field($s, 'header', 'language_1_code', 'Резервный код первого языка (например RU)'); ?>
-                        <?php self::text_field($s, 'header', 'language_1_url', 'Резервная ссылка первого языка', 'url'); ?>
-                        <?php self::text_field($s, 'header', 'language_2_code', 'Резервный код второго языка (например BY)'); ?>
-                        <?php self::text_field($s, 'header', 'language_2_url', 'Резервная ссылка второго языка', 'url'); ?>
-                    </div>
-                    <?php self::textarea_field($s, 'header', 'language_url_map', 'Соответствия URL переводов', 'Одна пара на строку в формате: RU|BY|/solisty/|/blr/salisty/. Переключение работает в обе стороны. Добавляйте пары только для страниц, у которых переводчик сам не связывает переводы.', 5); ?>
+                    <p class="description">Переключатель работает автоматически: сначала берёт ссылки RU/BY из выбранного меню WordPress (в том числе динамические ссылки переводчика для текущей страницы), затем использует API Polylang, WPML или TranslatePress. Ручные адреса и таблицы соответствий не нужны. Сейчас: <strong><?php echo esc_html(self::translation_provider_label()); ?></strong>.</p>
                 </section>
 
                 <section class="orch-admin-card">
@@ -415,7 +390,7 @@ final class Orchestra_Global_Header_Footer {
                 } elseif ($key === 'menu_id') {
                     $menu_id = isset($input[$group][$key]) ? absint($input[$group][$key]) : 0;
                     $out[$group][$key] = ($menu_id && wp_get_nav_menu_object($menu_id)) ? $menu_id : 0;
-                } elseif (in_array($key, array('logo', 'gov_flag', 'gov_gerb', 'gov_year', 'contact_url', 'language_1_url', 'language_2_url', 'developer_url'), true)) {
+                } elseif (in_array($key, array('logo', 'gov_flag', 'gov_gerb', 'gov_year', 'contact_url', 'developer_url'), true)) {
                     $out[$group][$key] = isset($input[$group][$key]) ? self::clean_url_value($input[$group][$key]) : '';
                 } elseif ($key === 'header_selector' || $key === 'footer_selector') {
                     $selector = isset($input[$group][$key]) ? trim(self::clean_text_value($input[$group][$key])) : '';
@@ -722,7 +697,7 @@ final class Orchestra_Global_Header_Footer {
         $menu = self::render_menu($h['menu_id'], 'menu', 'orch-main-menu');
         $show_mobile_nav = !empty($menu) || !empty($h['show_a11y']) || !empty($h['show_language']) || !empty($h['show_social']) || (!empty($h['contact_text']) && !empty($h['contact_url']));
         $socials = self::render_socials($s['socials']);
-        $languages = self::render_languages($h);
+        $languages = self::render_languages($h, $menu);
         ob_start();
         ?>
         <div class="orch-ui orch-header-ui">
@@ -774,7 +749,8 @@ final class Orchestra_Global_Header_Footer {
         $f = $s['footer'];
         $menu = self::render_menu($f['menu_id'], 'fmenu', 'orch-footer-menu');
         $socials = self::render_socials($s['socials']);
-        $languages = self::render_languages($s['header']);
+        $language_menu = self::render_menu($s['header']['menu_id'], 'menu', 'orch-language-source-menu');
+        $languages = self::render_languages($s['header'], $language_menu);
         ob_start();
         ?>
         <div class="orch-ui orch-footer-ui">
@@ -899,20 +875,165 @@ final class Orchestra_Global_Header_Footer {
     }
 
     private static function translation_provider_label() {
-        if (function_exists('pll_the_languages')) return 'Polylang';
+        if (function_exists('pll_get_post') || function_exists('pll_the_languages')) return 'Polylang';
         if (defined('ICL_SITEPRESS_VERSION') || function_exists('icl_get_languages')) return 'WPML';
         if (function_exists('trp_custom_language_switcher')) return 'TranslatePress';
+        if (function_exists('bogo_get_post_translations')) return 'Bogo';
         if (function_exists('shortcode_exists') && shortcode_exists('weglot_switcher')) return 'Weglot';
         if (function_exists('shortcode_exists') && shortcode_exists('gtranslate')) return 'GTranslate';
-        return 'не обнаружен (можно указать шорткод или резервные ссылки)';
+        return 'автоопределение по меню WordPress';
     }
 
+    /** Normalize language codes used by common language plugins. */
+    private static function language_code_label($code) {
+        $code = strtoupper((string) $code);
+        $code = preg_replace('/[^A-Z0-9_-]/', '', $code);
+        if (strpos($code, '_') !== false) $code = substr($code, 0, strpos($code, '_'));
+        if (in_array($code, array('BY', 'BE', 'BLR'), true)) return 'BY';
+        if (in_array($code, array('RU', 'RUS'), true)) return 'RU';
+        return substr($code, 0, 3);
+    }
+
+    private static function current_url_for_language_match() {
+        $request_uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '/';
+        if (!is_string($request_uri) || $request_uri === '') $request_uri = '/';
+        return home_url($request_uri);
+    }
+
+    private static function current_language_code() {
+        if (function_exists('pll_current_language')) {
+            $code = pll_current_language('slug');
+            if ($code) return self::language_code_label($code);
+        }
+        if (function_exists('apply_filters') && (defined('ICL_SITEPRESS_VERSION') || function_exists('icl_get_languages'))) {
+            $code = apply_filters('wpml_current_language', null);
+            if ($code) return self::language_code_label($code);
+        }
+        if (function_exists('trp_get_current_language')) {
+            $code = trp_get_current_language();
+            if ($code) return self::language_code_label($code);
+        }
+        $path = self::normalize_language_path(isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '/');
+        if (preg_match('#^/blr(?:/|$)#i', $path)) return 'BY';
+        return 'RU';
+    }
+
+    /**
+     * Extract RU/BY entries from the already-rendered WordPress navigation menu.
+     * This is important for sites whose language plugin dynamically changes menu
+     * item URLs to the translation of the page currently being viewed.
+     */
+    private static function get_menu_language_items($menu_html) {
+        if (!is_string($menu_html) || trim($menu_html) === '') return array();
+
+        $anchors = array();
+        $current_url = self::current_url_for_language_match();
+        $current_path = self::normalize_language_path($current_url);
+
+        if (class_exists('DOMDocument')) {
+            $previous = libxml_use_internal_errors(true);
+            $dom = new DOMDocument('1.0', 'UTF-8');
+            $loaded = $dom->loadHTML('<?xml encoding="utf-8" ?><div id="orch-menu-language-source">' . $menu_html . '</div>');
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+            if ($loaded) {
+                foreach ($dom->getElementsByTagName('a') as $a) {
+                    $label = trim(preg_replace('/\s+/u', ' ', (string) $a->textContent));
+                    $code = self::language_code_label($label);
+                    if (!in_array($code, array('RU', 'BY'), true)) continue;
+                    $href = trim((string) $a->getAttribute('href'));
+                    if ($href === '' || $href === '#') continue;
+                    $li = $a->parentNode;
+                    while ($li && strtolower($li->nodeName) !== 'li') $li = $li->parentNode;
+                    $classes = ($li && $li->attributes && $li->attributes->getNamedItem('class'))
+                        ? (string) $li->attributes->getNamedItem('class')->nodeValue : '';
+                    $anchors[] = array('code' => $code, 'url' => $href, 'classes' => $classes, 'label' => $label);
+                }
+            }
+        }
+
+        // Regex fallback for hosts without the PHP DOM extension.
+        if (!$anchors && preg_match_all('/<a\b([^>]*)>(.*?)<\/a>/is', $menu_html, $matches, PREG_SET_ORDER)) {
+            foreach ($matches as $match) {
+                $label = trim(html_entity_decode(wp_strip_all_tags($match[2]), ENT_QUOTES, get_bloginfo('charset') ?: 'UTF-8'));
+                $code = self::language_code_label($label);
+                if (!in_array($code, array('RU', 'BY'), true)) continue;
+                if (!preg_match('/\bhref\s*=\s*(["\'])(.*?)\1/i', $match[1], $href_match)) continue;
+                $href = html_entity_decode($href_match[2], ENT_QUOTES, get_bloginfo('charset') ?: 'UTF-8');
+                if ($href === '' || $href === '#') continue;
+                $anchors[] = array('code' => $code, 'url' => $href, 'classes' => '', 'label' => $label);
+            }
+        }
+
+        $best = array();
+        foreach ($anchors as $anchor) {
+            $url = $anchor['url'];
+            if (strpos($url, '//') === 0) $url = (is_ssl() ? 'https:' : 'http:') . $url;
+            elseif (strpos($url, '/') === 0) $url = home_url($url);
+            elseif (!preg_match('#^https?://#i', $url)) $url = home_url('/' . ltrim($url, '/'));
+            $host = parse_url($url, PHP_URL_HOST);
+            $home_host = parse_url(home_url('/'), PHP_URL_HOST);
+            if ($host && $home_host && strtolower($host) !== strtolower($home_host)) continue;
+
+            $anchor['url'] = esc_url_raw($url);
+            $anchor_path = self::normalize_language_path($url);
+            $priority = 1;
+            if (preg_match('/lang-item|wpml-ls-item|menu-item-language|bogo-language/i', $anchor['classes'])) $priority += 4;
+            if ($anchor_path === $current_path) $priority += 2;
+            // Prefer a concrete page route over a language home URL.
+            if (in_array($anchor_path, array('/', '/blr/'), true)) $priority -= 1;
+            $anchor['priority'] = $priority;
+
+            if (!isset($best[$anchor['code']]) || $priority > $best[$anchor['code']]['priority']) {
+                $best[$anchor['code']] = $anchor;
+            }
+        }
+
+        if (!isset($best['RU'], $best['BY'])) return array();
+
+        $current_code = self::current_language_code();
+        $items = array();
+        foreach (array('RU', 'BY') as $code) {
+            $items[] = array(
+                'code' => $code,
+                'name' => ($code === 'RU' ? 'Русский' : 'Беларуская'),
+                'url' => $best[$code]['url'],
+                'current' => ($code === $current_code || self::normalize_language_path($best[$code]['url']) === $current_path),
+            );
+        }
+        return $items;
+    }
+
+    /** Get exact translated post/page URLs from Polylang/WPML object relationships. */
     private static function get_native_languages() {
         $items = array();
+        $post_id = function_exists('get_queried_object_id') ? absint(get_queried_object_id()) : 0;
+        $post_type = $post_id && function_exists('get_post_type') ? get_post_type($post_id) : '';
 
-        // Polylang: retrieve translated URLs and current language from the plugin.
+        // Polylang: resolve translation IDs for this exact post, instead of accepting homepage fallbacks.
+        if ($post_id && $post_type && function_exists('pll_get_post') && function_exists('pll_languages_list')) {
+            $languages = pll_languages_list(array('fields' => 'slug'));
+            if (is_array($languages)) {
+                foreach ($languages as $language_slug) {
+                    $translated_id = absint(pll_get_post($post_id, $language_slug));
+                    if (!$translated_id) continue;
+                    $url = get_permalink($translated_id);
+                    if (!$url) continue;
+                    $items[] = array(
+                        'code' => self::language_code_label($language_slug),
+                        'name' => $language_slug,
+                        'url' => $url,
+                        'current' => self::language_code_label($language_slug) === self::current_language_code(),
+                    );
+                }
+            }
+            if (count($items) >= 2) return $items;
+            $items = array();
+        }
+
+        // Polylang fallback for archives/taxonomies and versions with no post translation ID.
         if (function_exists('pll_the_languages')) {
-            $languages = pll_the_languages(array('raw' => 1, 'hide_if_empty' => 0, 'hide_current' => 0));
+            $languages = pll_the_languages(array('raw' => 1, 'hide_if_empty' => 1, 'hide_current' => 0));
             if (is_array($languages)) {
                 foreach ($languages as $language) {
                     if (!is_array($language) || empty($language['url'])) continue;
@@ -925,31 +1046,35 @@ final class Orchestra_Global_Header_Footer {
                     );
                 }
             }
-            if ($items) return $items;
+            if (count($items) >= 2) return $items;
+            $items = array();
         }
 
-        // WPML: use its active-languages filter so each link points to the translation of this page.
-        if (defined('ICL_SITEPRESS_VERSION') || function_exists('icl_get_languages')) {
-            $languages = function_exists('apply_filters') ? apply_filters('wpml_active_languages', null, array('skip_missing' => 0, 'orderby' => 'code')) : array();
-            if ((!is_array($languages) || !$languages) && function_exists('icl_get_languages')) {
-                $languages = icl_get_languages('skip_missing=0');
-            }
+        // WPML: ask for the translated object ID for each active language. Missing translations are skipped.
+        if ($post_id && $post_type && (defined('ICL_SITEPRESS_VERSION') || function_exists('icl_get_languages')) && function_exists('apply_filters')) {
+            $languages = apply_filters('wpml_active_languages', null, array('skip_missing' => 1, 'orderby' => 'code'));
             if (is_array($languages)) {
                 foreach ($languages as $language) {
-                    if (!is_array($language) || empty($language['url'])) continue;
-                    $code = !empty($language['language_code']) ? $language['language_code'] : (!empty($language['code']) ? $language['code'] : '');
+                    if (!is_array($language)) continue;
+                    $language_code = !empty($language['language_code']) ? $language['language_code'] : (!empty($language['code']) ? $language['code'] : '');
+                    if ($language_code === '') continue;
+                    $translated_id = apply_filters('wpml_object_id', $post_id, $post_type, false, $language_code);
+                    if (!$translated_id) continue;
+                    $url = get_permalink(absint($translated_id));
+                    if (!$url) continue;
                     $items[] = array(
-                        'code' => self::language_code_label($code),
-                        'name' => !empty($language['native_name']) ? $language['native_name'] : $code,
-                        'url' => $language['url'],
+                        'code' => self::language_code_label($language_code),
+                        'name' => !empty($language['native_name']) ? $language['native_name'] : $language_code,
+                        'url' => $url,
                         'current' => !empty($language['active']),
                     );
                 }
             }
-            if ($items) return $items;
+            if (count($items) >= 2) return $items;
+            $items = array();
         }
 
-        // TranslatePress documents this public API for custom language switchers.
+        // TranslatePress provides a current-page URL for each language.
         if (function_exists('trp_custom_language_switcher')) {
             $languages = trp_custom_language_switcher();
             if (is_array($languages)) {
@@ -966,22 +1091,30 @@ final class Orchestra_Global_Header_Footer {
                     );
                 }
             }
-            if ($items) return $items;
+            if (count($items) >= 2) return $items;
         }
+
+        // Bogo stores translation relationships per post.
+        if ($post_id && function_exists('bogo_get_post_translations')) {
+            $translations = bogo_get_post_translations($post_id);
+            if (is_array($translations)) {
+                foreach ($translations as $language_code => $translated_id) {
+                    $translated_id = absint($translated_id);
+                    if (!$translated_id) continue;
+                    $url = get_permalink($translated_id);
+                    if (!$url) continue;
+                    $items[] = array(
+                        'code' => self::language_code_label($language_code),
+                        'name' => $language_code,
+                        'url' => $url,
+                        'current' => self::language_code_label($language_code) === self::current_language_code(),
+                    );
+                }
+            }
+            if (count($items) >= 2) return $items;
+        }
+
         return array();
-    }
-
-    private static function language_code_label($code) {
-        $code = strtoupper((string) $code);
-        $code = preg_replace('/[^A-Z0-9_-]/', '', $code);
-        if (strpos($code, '_') !== false) $code = substr($code, 0, strpos($code, '_'));
-        return substr($code, 0, 3);
-    }
-
-    private static function current_url_for_language_match() {
-        $request_uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '/';
-        if (!is_string($request_uri) || $request_uri === '') $request_uri = '/';
-        return home_url($request_uri);
     }
 
     /** Normalize an internal URL/path to a comparable path with a trailing slash. */
@@ -995,129 +1128,107 @@ final class Orchestra_Global_Header_Footer {
         return $path;
     }
 
-    /** Language aliases allow common Belarusian codes (BY, BE, BLR) to match. */
-    private static function language_code_matches($actual, $configured) {
-        $actual = strtoupper((string) $actual);
-        $configured = strtoupper((string) $configured);
-        $aliases = array(
-            'BY' => array('BY', 'BE', 'BLR'),
-            'BE' => array('BY', 'BE', 'BLR'),
-            'BLR' => array('BY', 'BE', 'BLR'),
-            'RU' => array('RU', 'RUS'),
-        );
-        $actual_codes = isset($aliases[$actual]) ? $aliases[$actual] : array($actual);
-        $configured_codes = isset($aliases[$configured]) ? $aliases[$configured] : array($configured);
-        return (bool) array_intersect($actual_codes, $configured_codes);
-    }
-
-    /**
-     * Apply manually configured page-to-page URL pairs over native switcher URLs.
-     * This handles sites where translated pages exist but the translation plugin
-     * has not linked the two WordPress objects together.
-     */
-    private static function apply_language_url_map($items, $h) {
-        if (!is_array($items) || !$items || empty($h['language_url_map'])) return $items;
-
-        $request_uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '/';
-        $current_path = self::normalize_language_path($request_uri);
-        $lines = preg_split('/\r\n|\r|\n/', (string) $h['language_url_map']);
-
-        foreach ($lines as $line) {
-            $line = trim($line);
-            if ($line === '' || strpos($line, '#') === 0) continue;
-            $parts = array_map('trim', explode('|', $line));
-            if (count($parts) < 4) continue;
-
-            $source_code = self::language_code_label($parts[0]);
-            $target_code = self::language_code_label($parts[1]);
-            $source_path = self::normalize_language_path($parts[2]);
-            $target_path = self::normalize_language_path($parts[3]);
-
-            if ($source_code === '' || $target_code === '' || $source_code === $target_code) continue;
-
-            if ($current_path === $source_path) {
-                $active_code = $source_code;
-                $destination_code = $target_code;
-                $destination_path = $target_path;
-            } elseif ($current_path === $target_path) {
-                $active_code = $target_code;
-                $destination_code = $source_code;
-                $destination_path = $source_path;
-            } else {
-                continue;
-            }
-
-            foreach ($items as &$item) {
-                if (!isset($item['code'])) continue;
-                $item['current'] = false;
-                if (self::language_code_matches($item['code'], $active_code)) {
-                    $item['current'] = true;
-                    $item['url'] = home_url($current_path);
-                } elseif (self::language_code_matches($item['code'], $destination_code)) {
-                    $item['current'] = false;
-                    $item['url'] = home_url($destination_path);
-                }
-            }
-            unset($item);
-            return $items;
-        }
-
-        return $items;
-    }
-
     private static function render_language_items($items) {
         if (!$items) return '';
+        $current_code = self::current_language_code();
         $current = null;
         foreach ($items as $item) {
-            if (!empty($item['current'])) { $current = $item; break; }
+            if (!empty($item['current']) || self::language_code_label($item['code']) === $current_code) {
+                $current = $item;
+                break;
+            }
         }
         if ($current === null) $current = reset($items);
 
         $html = '<div class="lang" data-orch-lang><button type="button" class="lang__btn" aria-expanded="false" aria-haspopup="true">' . esc_html($current['code']) . '<svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3l4 4 4-4"/></svg></button><ul class="lang__list">';
         foreach ($items as $item) {
-            $html .= '<li><a href="' . esc_url($item['url']) . '"' . (!empty($item['current']) ? ' aria-current="true"' : '') . '>' . esc_html($item['code']) . '</a></li>';
+            $html .= '<li><a href="' . esc_url($item['url']) . '"' . (!empty($item['current']) || self::language_code_label($item['code']) === $current_code ? ' aria-current="true"' : '') . '>' . esc_html($item['code']) . '</a></li>';
         }
         return $html . '</ul></div>';
     }
 
-    private static function render_languages($h) {
-        $mode = isset($h['language_mode']) ? $h['language_mode'] : 'auto';
-        if ($mode === 'auto') {
-            $native = self::get_native_languages();
-            if ($native) {
-                $native = self::apply_language_url_map($native, $h);
-                return self::render_language_items($native);
-            }
+    private static function menu_language_items_score($items) {
+        $score = 0;
+        if (!is_array($items)) return $score;
+        $current_path = self::normalize_language_path(self::current_url_for_language_match());
+        foreach ($items as $item) {
+            $path = self::normalize_language_path(isset($item['url']) ? $item['url'] : '/');
+            // A real translated content URL is more useful than a language-home fallback.
+            if (!in_array($path, array('/', '/blr/'), true)) $score += min(strlen($path), 120);
+            if ($path === $current_path) $score += 100;
+        }
+        return $score;
+    }
 
-            // Use known plugin shortcodes only when the corresponding shortcode is registered.
-            if (function_exists('shortcode_exists') && shortcode_exists('weglot_switcher')) {
-                $html = do_shortcode('[weglot_switcher]');
-                if (trim((string) $html) !== '') return '<div class="orch-plugin-switcher orch-weglot-switcher">' . $html . '</div>';
+    private static function get_menu_languages_automatically($preferred_menu_html = '') {
+        $best_items = self::get_menu_language_items($preferred_menu_html);
+        $best_score = self::menu_language_items_score($best_items);
+
+        // If the selected menu has only language-home links, inspect other registered
+        // WordPress menus too. Some sites keep the page-aware language switcher in a
+        // separate navigation menu, while the visible primary menu is selected here.
+        $menu_ids = array();
+        if (function_exists('get_nav_menu_locations')) {
+            $locations = get_nav_menu_locations();
+            if (is_array($locations)) {
+                foreach ($locations as $menu_id) {
+                    $menu_id = absint($menu_id);
+                    if ($menu_id) $menu_ids[$menu_id] = $menu_id;
+                }
             }
-            if (function_exists('shortcode_exists') && shortcode_exists('gtranslate')) {
-                $html = do_shortcode('[gtranslate]');
-                if (trim((string) $html) !== '') return '<div class="orch-plugin-switcher orch-gtranslate-switcher">' . $html . '</div>';
+        }
+        if (function_exists('wp_get_nav_menus')) {
+            $menus = wp_get_nav_menus();
+            if (is_array($menus) && !is_wp_error($menus)) {
+                foreach ($menus as $menu_obj) {
+                    if (isset($menu_obj->term_id)) {
+                        $menu_id = absint($menu_obj->term_id);
+                        if ($menu_id) $menu_ids[$menu_id] = $menu_id;
+                    }
+                }
             }
-            if (function_exists('shortcode_exists') && shortcode_exists('language-switcher')) {
-                $html = do_shortcode('[language-switcher]');
-                if (trim((string) $html) !== '') return '<div class="orch-plugin-switcher orch-translatepress-switcher">' . $html . '</div>';
-            }
-        } elseif ($mode === 'shortcode' && !empty($h['language_shortcode'])) {
-            $html = do_shortcode(trim((string) $h['language_shortcode']));
-            if (trim((string) $html) !== '') return '<div class="orch-plugin-switcher">' . $html . '</div>';
         }
 
-        // Manual links are the fallback when no supported language API is available.
-        $first_code = !empty($h['language_1_code']) ? $h['language_1_code'] : 'RU';
-        $first_url = !empty($h['language_1_url']) ? $h['language_1_url'] : home_url('/');
-        $second_code = !empty($h['language_2_code']) ? $h['language_2_code'] : 'BY';
-        $second_url = !empty($h['language_2_url']) ? $h['language_2_url'] : home_url('/');
-        $items = array(
-            array('code' => self::language_code_label($first_code), 'name' => $first_code, 'url' => $first_url, 'current' => false),
-            array('code' => self::language_code_label($second_code), 'name' => $second_code, 'url' => $second_url, 'current' => false),
-        );
-        $items = self::apply_language_url_map($items, $h);
-        return self::render_language_items($items);
+        foreach ($menu_ids as $menu_id) {
+            $html = wp_nav_menu(array(
+                'menu' => $menu_id,
+                'container' => false,
+                'fallback_cb' => false,
+                'echo' => false,
+                'depth' => 0,
+            ));
+            $items = self::get_menu_language_items(is_string($html) ? $html : '');
+            $score = self::menu_language_items_score($items);
+            if ($items && $score > $best_score) {
+                $best_items = $items;
+                $best_score = $score;
+            }
+        }
+        return $best_items;
+    }
+
+    private static function render_languages($h, $menu_html = '') {
+        // First choice: page-specific language links already rendered by WordPress menus.
+        // The current site already has the correct pair /solisty/ <-> /blr/salisty/ in its menu.
+        $items = self::get_menu_languages_automatically($menu_html);
+        if ($items) return self::render_language_items($items);
+
+        // Second choice: exact translation relationships exposed by the active multilingual plugin.
+        $native = self::get_native_languages();
+        if ($native) return self::render_language_items($native);
+
+        // Weglot/GTranslate manage their own translated routes; use their own switcher if present.
+        if (function_exists('shortcode_exists') && shortcode_exists('weglot_switcher')) {
+            $html = do_shortcode('[weglot_switcher]');
+            if (trim((string) $html) !== '') return '<div class="orch-plugin-switcher orch-weglot-switcher">' . $html . '</div>';
+        }
+        if (function_exists('shortcode_exists') && shortcode_exists('gtranslate')) {
+            $html = do_shortcode('[gtranslate]');
+            if (trim((string) $html) !== '') return '<div class="orch-plugin-switcher orch-gtranslate-switcher">' . $html . '</div>';
+        }
+
+        // If no translated page relation is available, do not invent URLs or send visitors to the wrong language homepage.
+        return '';
     }
 
     private static function render_a11y($enabled) {
@@ -1129,4 +1240,3 @@ final class Orchestra_Global_Header_Footer {
 }
 
 Orchestra_Global_Header_Footer::init();
-
