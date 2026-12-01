@@ -1,6 +1,7 @@
 (function () {
   'use strict';
 
+  function init() {
   function closeSiblings(item) {
     var parent = item.parentElement;
     if (!parent) return;
@@ -101,4 +102,11 @@
       if (button) button.setAttribute('aria-expanded', 'false');
     });
   });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init, { once: true });
+  } else {
+    init();
+  }
 })();
