@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Orchestra_Global_Header_Footer {
-    const VERSION = '1.0.3';
+    const VERSION = '1.0.4';
     const OPTION = 'orch_global_header_footer';
     const PAGE = 'orch-global-header-footer';
 
@@ -57,6 +57,8 @@ final class Orchestra_Global_Header_Footer {
                 'language_1_url' => 'https://orchestra.by/',
                 'language_2_code' => 'BY',
                 'language_2_url' => 'https://orchestra.by/blr/',
+                // Manual route pairs are used when translated pages exist but are not linked by the language plugin.
+                'language_url_map' => "RU|BY|/solisty/|/blr/salisty/",
             ),
             'socials' => array(
                 'instagram' => array('url' => 'https://www.instagram.com/orchestra.by/'),
@@ -288,6 +290,7 @@ final class Orchestra_Global_Header_Footer {
                         <?php self::text_field($s, 'header', 'language_2_code', 'Резервный код второго языка (например BY)'); ?>
                         <?php self::text_field($s, 'header', 'language_2_url', 'Резервная ссылка второго языка', 'url'); ?>
                     </div>
+                    <?php self::textarea_field($s, 'header', 'language_url_map', 'Соответствия URL переводов', 'Одна пара на строку в формате: RU|BY|/solisty/|/blr/salisty/. Переключение работает в обе стороны. Добавляйте пары только для страниц, у которых переводчик сам не связывает переводы.', 5); ?>
                 </section>
 
                 <section class="orch-admin-card">
@@ -981,6 +984,87 @@ final class Orchestra_Global_Header_Footer {
         return home_url($request_uri);
     }
 
+    /** Normalize an internal URL/path to a comparable path with a trailing slash. */
+    private static function normalize_language_path($value) {
+        $value = trim((string) $value);
+        if ($value === '') return '/';
+        $path = parse_url($value, PHP_URL_PATH);
+        if (!is_string($path) || $path === '') $path = $value;
+        $path = '/' . trim($path, '/');
+        if ($path !== '/') $path .= '/';
+        return $path;
+    }
+
+    /** Language aliases allow common Belarusian codes (BY, BE, BLR) to match. */
+    private static function language_code_matches($actual, $configured) {
+        $actual = strtoupper((string) $actual);
+        $configured = strtoupper((string) $configured);
+        $aliases = array(
+            'BY' => array('BY', 'BE', 'BLR'),
+            'BE' => array('BY', 'BE', 'BLR'),
+            'BLR' => array('BY', 'BE', 'BLR'),
+            'RU' => array('RU', 'RUS'),
+        );
+        $actual_codes = isset($aliases[$actual]) ? $aliases[$actual] : array($actual);
+        $configured_codes = isset($aliases[$configured]) ? $aliases[$configured] : array($configured);
+        return (bool) array_intersect($actual_codes, $configured_codes);
+    }
+
+    /**
+     * Apply manually configured page-to-page URL pairs over native switcher URLs.
+     * This handles sites where translated pages exist but the translation plugin
+     * has not linked the two WordPress objects together.
+     */
+    private static function apply_language_url_map($items, $h) {
+        if (!is_array($items) || !$items || empty($h['language_url_map'])) return $items;
+
+        $request_uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '/';
+        $current_path = self::normalize_language_path($request_uri);
+        $lines = preg_split('/\r\n|\r|\n/', (string) $h['language_url_map']);
+
+        foreach ($lines as $line) {
+            $line = trim($line);
+            if ($line === '' || strpos($line, '#') === 0) continue;
+            $parts = array_map('trim', explode('|', $line));
+            if (count($parts) < 4) continue;
+
+            $source_code = self::language_code_label($parts[0]);
+            $target_code = self::language_code_label($parts[1]);
+            $source_path = self::normalize_language_path($parts[2]);
+            $target_path = self::normalize_language_path($parts[3]);
+
+            if ($source_code === '' || $target_code === '' || $source_code === $target_code) continue;
+
+            if ($current_path === $source_path) {
+                $active_code = $source_code;
+                $destination_code = $target_code;
+                $destination_path = $target_path;
+            } elseif ($current_path === $target_path) {
+                $active_code = $target_code;
+                $destination_code = $source_code;
+                $destination_path = $source_path;
+            } else {
+                continue;
+            }
+
+            foreach ($items as &$item) {
+                if (!isset($item['code'])) continue;
+                $item['current'] = false;
+                if (self::language_code_matches($item['code'], $active_code)) {
+                    $item['current'] = true;
+                    $item['url'] = home_url($current_path);
+                } elseif (self::language_code_matches($item['code'], $destination_code)) {
+                    $item['current'] = false;
+                    $item['url'] = home_url($destination_path);
+                }
+            }
+            unset($item);
+            return $items;
+        }
+
+        return $items;
+    }
+
     private static function render_language_items($items) {
         if (!$items) return '';
         $current = null;
@@ -1000,7 +1084,10 @@ final class Orchestra_Global_Header_Footer {
         $mode = isset($h['language_mode']) ? $h['language_mode'] : 'auto';
         if ($mode === 'auto') {
             $native = self::get_native_languages();
-            if ($native) return self::render_language_items($native);
+            if ($native) {
+                $native = self::apply_language_url_map($native, $h);
+                return self::render_language_items($native);
+            }
 
             // Use known plugin shortcodes only when the corresponding shortcode is registered.
             if (function_exists('shortcode_exists') && shortcode_exists('weglot_switcher')) {
@@ -1020,15 +1107,17 @@ final class Orchestra_Global_Header_Footer {
             if (trim((string) $html) !== '') return '<div class="orch-plugin-switcher">' . $html . '</div>';
         }
 
-        // Manual links are only a fallback when no supported language API is available.
+        // Manual links are the fallback when no supported language API is available.
         $first_code = !empty($h['language_1_code']) ? $h['language_1_code'] : 'RU';
         $first_url = !empty($h['language_1_url']) ? $h['language_1_url'] : home_url('/');
         $second_code = !empty($h['language_2_code']) ? $h['language_2_code'] : 'BY';
         $second_url = !empty($h['language_2_url']) ? $h['language_2_url'] : home_url('/');
-        return self::render_language_items(array(
+        $items = array(
             array('code' => self::language_code_label($first_code), 'name' => $first_code, 'url' => $first_url, 'current' => false),
             array('code' => self::language_code_label($second_code), 'name' => $second_code, 'url' => $second_url, 'current' => false),
-        ));
+        );
+        $items = self::apply_language_url_map($items, $h);
+        return self::render_language_items($items);
     }
 
     private static function render_a11y($enabled) {
@@ -1040,3 +1129,4 @@ final class Orchestra_Global_Header_Footer {
 }
 
 Orchestra_Global_Header_Footer::init();
+
